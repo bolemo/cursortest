@@ -1,0 +1,470 @@
+{% extends "base.html" %}
+
+{% block title %}Éditer {{ zone.name }} - DNS Zone Editor{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <div class="flex justify-between items-center">
+        <div>
+            <a href="{{ url_for('dashboard') }}" class="text-blue-600 hover:text-blue-800 mb-2 inline-flex items-center">
+                <i class="fas fa-arrow-left mr-2"></i>Retour au tableau de bord
+            </a>
+            <h1 class="text-3xl font-bold text-gray-900">Zone: {{ zone.name }}</h1>
+        </div>
+        <div class="flex space-x-3">
+            <button onclick="validateZone()" 
+                    class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md font-medium transition-colors">
+                <i class="fas fa-check mr-2"></i>Valider
+            </button>
+            <button onclick="deployZone()" 
+                    class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md font-medium transition-colors">
+                <i class="fas fa-rocket mr-2"></i>Déployer
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Édition des enregistrements -->
+    <div class="bg-white rounded-lg shadow-md border border-gray-200">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-xl font-semibold text-gray-900 mb-4">Enregistrements DNS</h2>
+            <button onclick="addRecord()" 
+                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium transition-colors">
+                <i class="fas fa-plus mr-2"></i>Ajouter un enregistrement
+            </button>
+        </div>
+        
+        <div class="p-6">
+            <div id="recordsList" class="space-y-4">
+                <!-- Les enregistrements seront chargés dynamiquement -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Aperçu de la zone -->
+    <div class="bg-white rounded-lg shadow-md border border-gray-200">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-xl font-semibold text-gray-900">Aperçu de la zone</h2>
+        </div>
+        
+        <div class="p-6">
+            <pre id="zonePreview" class="bg-gray-50 p-4 rounded-md text-sm font-mono text-gray-800 overflow-x-auto"></pre>
+        </div>
+    </div>
+</div>
+
+<!-- Modal d'ajout/édition d'enregistrement -->
+<div id="recordModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3">
+            <h3 id="modalTitle" class="text-lg font-medium text-gray-900 mb-4"></h3>
+            
+            <form id="recordForm" class="space-y-4">
+                <input type="hidden" id="recordId" name="recordId">
+                
+                <div>
+                    <label for="recordName" class="block text-sm font-medium text-gray-700 mb-1">
+                        Nom
+                    </label>
+                    <input type="text" id="recordName" name="recordName" required
+                           placeholder="@ ou www"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div>
+                    <label for="recordType" class="block text-sm font-medium text-gray-700 mb-1">
+                        Type
+                    </label>
+                    <select id="recordType" name="recordType" required
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="A">A (IPv4)</option>
+                        <option value="AAAA">AAAA (IPv6)</option>
+                        <option value="CNAME">CNAME (Alias)</option>
+                        <option value="MX">MX (Mail Exchange)</option>
+                        <option value="TXT">TXT (Texte)</option>
+                        <option value="NS">NS (Name Server)</option>
+                        <option value="PTR">PTR (Pointer)</option>
+                        <option value="SRV">SRV (Service)</option>
+                    </select>
+                </div>
+                
+                <div>
+                    <label for="recordContent" class="block text-sm font-medium text-gray-700 mb-1">
+                        Contenu
+                    </label>
+                    <input type="text" id="recordContent" name="recordContent" required
+                           placeholder="192.168.1.1 ou exemple.com"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div>
+                    <label for="recordTTL" class="block text-sm font-medium text-gray-700 mb-1">
+                        TTL (secondes)
+                    </label>
+                    <input type="number" id="recordTTL" name="recordTTL" value="300" min="60" max="86400"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div id="priorityField" class="hidden">
+                    <label for="recordPriority" class="block text-sm font-medium text-gray-700 mb-1">
+                        Priorité (pour MX)
+                    </label>
+                    <input type="number" id="recordPriority" name="recordPriority" value="10" min="0" max="65535"
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                
+                <div class="flex space-x-3 pt-4">
+                    <button type="button" onclick="closeRecordModal()" 
+                            class="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 font-medium py-2 px-4 rounded-md transition-colors">
+                        Annuler
+                    </button>
+                    <button type="submit" 
+                            class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition-colors">
+                        Enregistrer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de notification -->
+<div id="notificationModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3 text-center">
+            <div id="notificationIcon" class="mx-auto flex items-center justify-center h-12 w-12 rounded-full mb-4"></div>
+            <h3 id="notificationTitle" class="text-lg font-medium text-gray-900 mb-2"></h3>
+            <div id="notificationMessage" class="text-sm text-gray-500 mb-4"></div>
+            <div class="items-center px-4 py-3">
+                <button id="notificationClose" 
+                        class="px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let currentZoneId = {{ zone.id }};
+let records = [];
+
+// Gestion du modal d'enregistrement
+function showRecordModal(record = null) {
+    const modal = document.getElementById('recordModal');
+    const title = document.getElementById('modalTitle');
+    const form = document.getElementById('recordForm');
+    
+    if (record) {
+        title.textContent = 'Modifier l\'enregistrement';
+        document.getElementById('recordId').value = record.id;
+        document.getElementById('recordName').value = record.name;
+        document.getElementById('recordType').value = record.type;
+        document.getElementById('recordContent').value = record.content;
+        document.getElementById('recordTTL').value = record.ttl;
+        if (record.priority !== null) {
+            document.getElementById('recordPriority').value = record.priority;
+        }
+    } else {
+        title.textContent = 'Ajouter un enregistrement';
+        form.reset();
+        document.getElementById('recordId').value = '';
+        document.getElementById('recordPriority').value = '10';
+    }
+    
+    modal.classList.remove('hidden');
+    updatePriorityField();
+}
+
+function closeRecordModal() {
+    document.getElementById('recordModal').classList.add('hidden');
+}
+
+function updatePriorityField() {
+    const recordType = document.getElementById('recordType').value;
+    const priorityField = document.getElementById('priorityField');
+    
+    if (recordType === 'MX') {
+        priorityField.classList.remove('hidden');
+    } else {
+        priorityField.classList.add('hidden');
+    }
+}
+
+// Gestion des enregistrements
+async function loadRecords() {
+    try {
+        const response = await fetch(`/api/zone/${currentZoneId}/records`);
+        records = await response.json();
+        renderRecords();
+        updateZonePreview();
+    } catch (error) {
+        showNotification('Erreur', 'Impossible de charger les enregistrements', 'error');
+    }
+}
+
+function renderRecords() {
+    const container = document.getElementById('recordsList');
+    
+    if (records.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-8 text-gray-500">
+                <i class="fas fa-database text-4xl mb-4"></i>
+                <p>Aucun enregistrement DNS</p>
+                <p class="text-sm">Ajoutez votre premier enregistrement pour commencer</p>
+            </div>
+        `;
+        return;
+    }
+    
+    container.innerHTML = records.map(record => `
+        <div class="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center space-x-3">
+                    <span class="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">
+                        ${record.type}
+                    </span>
+                    <span class="font-medium">${record.name || '@'}</span>
+                </div>
+                <div class="flex space-x-2">
+                    <button onclick="editRecord(${record.id})" 
+                            class="text-blue-600 hover:text-blue-800 p-1">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button onclick="deleteRecord(${record.id})" 
+                            class="text-red-600 hover:text-red-800 p-1">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="text-sm text-gray-600">
+                <div class="flex justify-between">
+                    <span>Contenu:</span>
+                    <span class="font-mono">${record.content}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>TTL:</span>
+                    <span>${record.ttl}s</span>
+                </div>
+                ${record.priority !== null ? `
+                <div class="flex justify-between">
+                    <span>Priorité:</span>
+                    <span>${record.priority}</span>
+                </div>
+                ` : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+function updateZonePreview() {
+    const preview = document.getElementById('zonePreview');
+    if (records.length === 0) {
+        preview.textContent = 'Aucun enregistrement à afficher';
+        return;
+    }
+    
+    // Générer un aperçu basique
+    let previewContent = `$TTL 300\n`;
+    previewContent += `@ IN SOA ${window.location.hostname}. admin.${window.location.hostname}. (\n`;
+    previewContent += `    ${Math.floor(Date.now() / 1000)} ; serial\n`;
+    previewContent += `    3600        ; refresh\n`;
+    previewContent += `    1800        ; retry\n`;
+    previewContent += `    1209600     ; expire\n`;
+    previewContent += `    300         ; minimum\n`;
+    previewContent += `)\n\n`;
+    
+    records.forEach(record => {
+        if (record.type === 'MX') {
+            previewContent += `${record.name || '@'} IN ${record.type} ${record.priority} ${record.content}\n`;
+        } else {
+            previewContent += `${record.name || '@'} IN ${record.type} ${record.content}\n`;
+        }
+    });
+    
+    preview.textContent = previewContent;
+}
+
+// Gestion du formulaire
+document.getElementById('recordForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = {
+        name: document.getElementById('recordName').value.trim(),
+        type: document.getElementById('recordType').value,
+        content: document.getElementById('recordContent').value.trim(),
+        ttl: parseInt(document.getElementById('recordTTL').value),
+        priority: document.getElementById('recordType').value === 'MX' ? 
+                 parseInt(document.getElementById('recordPriority').value) : null
+    };
+    
+    const recordId = document.getElementById('recordId').value;
+    
+    try {
+        const url = `/api/zone/${currentZoneId}/records`;
+        const method = recordId ? 'PUT' : 'POST';
+        const body = recordId ? { ...formData, id: recordId } : formData;
+        
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body)
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            closeRecordModal();
+            await loadRecords();
+            showNotification('Succès', 'Enregistrement sauvegardé', 'success');
+        } else {
+            showNotification('Erreur', data.error || 'Erreur lors de la sauvegarde', 'error');
+        }
+    } catch (error) {
+        showNotification('Erreur', 'Erreur lors de la sauvegarde', 'error');
+    }
+});
+
+// Gestion des enregistrements
+function addRecord() {
+    showRecordModal();
+}
+
+function editRecord(recordId) {
+    const record = records.find(r => r.id === recordId);
+    if (record) {
+        showRecordModal(record);
+    }
+}
+
+async function deleteRecord(recordId) {
+    if (!confirm('Êtes-vous sûr de vouloir supprimer cet enregistrement ?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/zone/${currentZoneId}/records?id=${recordId}`, {
+            method: 'DELETE'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            await loadRecords();
+            showNotification('Succès', 'Enregistrement supprimé', 'success');
+        } else {
+            showNotification('Erreur', 'Erreur lors de la suppression', 'error');
+        }
+    } catch (error) {
+        showNotification('Erreur', 'Erreur lors de la suppression', 'error');
+    }
+}
+
+// Gestion des types d'enregistrements
+document.getElementById('recordType').addEventListener('change', updatePriorityField);
+
+// Validation et déploiement
+async function validateZone() {
+    try {
+        const response = await fetch(`/api/zone/${currentZoneId}/validate`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.valid) {
+            showNotification('Validation réussie', data.message, 'success');
+            // Mettre à jour l'aperçu avec le contenu validé
+            document.getElementById('zonePreview').textContent = data.zone_content;
+        } else {
+            showNotification('Erreur de validation', data.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Erreur', 'Erreur lors de la validation', 'error');
+    }
+}
+
+async function deployZone() {
+    try {
+        const response = await fetch(`/api/zone/${currentZoneId}/deploy`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showNotification('Déploiement réussi', data.message, 'success');
+        } else {
+            showNotification('Erreur de déploiement', data.error, 'error');
+        }
+    } catch (error) {
+        showNotification('Erreur', 'Erreur lors du déploiement', 'error');
+    }
+}
+
+// Notifications
+function showNotification(title, message, type = 'info') {
+    const modal = document.getElementById('notificationModal');
+    const icon = document.getElementById('notificationIcon');
+    const titleEl = document.getElementById('notificationTitle');
+    const messageEl = document.getElementById('notificationMessage');
+    
+    let iconClass = '';
+    let iconColor = '';
+    
+    switch(type) {
+        case 'success':
+            iconClass = 'fas fa-check-circle';
+            iconColor = 'bg-green-100 text-green-600';
+            break;
+        case 'error':
+            iconClass = 'fas fa-exclamation-triangle';
+            iconColor = 'bg-red-100 text-red-600';
+            break;
+        case 'warning':
+            iconClass = 'fas fa-exclamation-circle';
+            iconColor = 'bg-yellow-100 text-yellow-600';
+            break;
+        default:
+            iconClass = 'fas fa-info-circle';
+            iconColor = 'bg-blue-100 text-blue-600';
+    }
+    
+    icon.className = `mx-auto flex items-center justify-center h-12 w-12 rounded-full ${iconColor}`;
+    icon.innerHTML = `<i class="${iconClass} text-xl"></i>`;
+    
+    titleEl.textContent = title;
+    messageEl.textContent = message;
+    
+    modal.classList.remove('hidden');
+}
+
+function hideNotification() {
+    document.getElementById('notificationModal').classList.add('hidden');
+}
+
+// Gestionnaires d'événements
+document.getElementById('notificationClose').addEventListener('click', hideNotification);
+document.getElementById('notificationModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        hideNotification();
+    }
+});
+
+// Chargement initial
+document.addEventListener('DOMContentLoaded', function() {
+    loadRecords();
+});
+</script>
+{% endblock %}

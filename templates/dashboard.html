@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block title %}Tableau de bord - DNS Zone Editor{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <div class="flex justify-between items-center">
+        <h1 class="text-3xl font-bold text-gray-900">Mes Zones DNS</h1>
+        <a href="{{ url_for('new_zone') }}" 
+           class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium transition-colors">
+            <i class="fas fa-plus mr-2"></i>Nouvelle Zone
+        </a>
+    </div>
+</div>
+
+{% if zones %}
+<div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    {% for zone in zones %}
+    <div class="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-lg transition-shadow">
+        <div class="p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-900">{{ zone.name }}</h3>
+                <span class="px-2 py-1 text-xs font-medium rounded-full 
+                    {% if zone.deployment_status == 'DEPLOYED' %}
+                        bg-green-100 text-green-800
+                    {% else %}
+                        bg-gray-100 text-gray-800
+                    {% endif %}">
+                    {{ zone.deployment_status }}
+                </span>
+            </div>
+            
+            <div class="space-y-2 text-sm text-gray-600 mb-4">
+                <div class="flex justify-between">
+                    <span>Enregistrements:</span>
+                    <span class="font-medium">{{ zone.records|length }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Dernière modification:</span>
+                    <span>{{ zone.last_modified.strftime('%d/%m/%Y %H:%M') }}</span>
+                </div>
+                {% if zone.last_deployed %}
+                <div class="flex justify-between">
+                    <span>Dernier déploiement:</span>
+                    <span>{{ zone.last_deployed.strftime('%d/%m/%Y %H:%M') }}</span>
+                </div>
+                {% endif %}
+            </div>
+            
+            <div class="flex space-x-2">
+                <a href="{{ url_for('edit_zone', zone_id=zone.id) }}" 
+                   class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-3 rounded-md text-sm font-medium transition-colors">
+                    <i class="fas fa-edit mr-1"></i>Éditer
+                </a>
+                
+                <button onclick="validateZone({{ zone.id }})" 
+                        class="bg-green-600 hover:bg-green-700 text-white py-2 px-3 rounded-md text-sm font-medium transition-colors">
+                    <i class="fas fa-check"></i>
+                </button>
+                
+                <button onclick="deployZone({{ zone.id }})" 
+                        class="bg-purple-600 hover:bg-purple-700 text-white py-2 px-3 rounded-md text-sm font-medium transition-colors">
+                    <i class="fas fa-rocket"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="text-center py-12">
+    <i class="fas fa-server text-gray-400 text-6xl mb-4"></i>
+    <h3 class="text-lg font-medium text-gray-900 mb-2">Aucune zone DNS</h3>
+    <p class="text-gray-600 mb-6">Commencez par créer votre première zone DNS</p>
+    <a href="{{ url_for('new_zone') }}" 
+       class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-md font-medium transition-colors">
+        <i class="fas fa-plus mr-2"></i>Créer une zone
+    </a>
+</div>
+{% endif %}
+
+<!-- Modal de notification -->
+<div id="notificationModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+        <div class="mt-3 text-center">
+            <div id="notificationIcon" class="mx-auto flex items-center justify-center h-12 w-12 rounded-full mb-4">
+                <!-- Icône sera ajoutée dynamiquement -->
+            </div>
+            <h3 id="notificationTitle" class="text-lg font-medium text-gray-900 mb-2"></h3>
+            <div id="notificationMessage" class="text-sm text-gray-500 mb-4"></div>
+            <div class="items-center px-4 py-3">
+                <button id="notificationClose" 
+                        class="px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300">
+                    Fermer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function showNotification(title, message, type = 'info') {
+    const modal = document.getElementById('notificationModal');
+    const icon = document.getElementById('notificationIcon');
+    const titleEl = document.getElementById('notificationTitle');
+    const messageEl = document.getElementById('notificationMessage');
+    
+    // Configuration selon le type
+    let iconClass = '';
+    let iconColor = '';
+    
+    switch(type) {
+        case 'success':
+            iconClass = 'fas fa-check-circle';
+            iconColor = 'bg-green-100 text-green-600';
+            break;
+        case 'error':
+            iconClass = 'fas fa-exclamation-triangle';
+            iconColor = 'bg-red-100 text-red-600';
+            break;
+        case 'warning':
+            iconClass = 'fas fa-exclamation-circle';
+            iconColor = 'bg-yellow-100 text-yellow-600';
+            break;
+        default:
+            iconClass = 'fas fa-info-circle';
+            iconColor = 'bg-blue-100 text-blue-600';
+    }
+    
+    icon.className = `mx-auto flex items-center justify-center h-12 w-12 rounded-full ${iconColor}`;
+    icon.innerHTML = `<i class="${iconClass} text-xl"></i>`;
+    
+    titleEl.textContent = title;
+    messageEl.textContent = message;
+    
+    modal.classList.remove('hidden');
+}
+
+function hideNotification() {
+    document.getElementById('notificationModal').classList.add('hidden');
+}
+
+// Gestionnaire de fermeture du modal
+document.getElementById('notificationClose').addEventListener('click', hideNotification);
+
+// Fermer le modal en cliquant à l'extérieur
+document.getElementById('notificationModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        hideNotification();
+    }
+});
+
+async function validateZone(zoneId) {
+    try {
+        const response = await fetch(`/api/zone/${zoneId}/validate`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.valid) {
+            showNotification('Validation réussie', data.message, 'success');
+        } else {
+            showNotification('Erreur de validation', data.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Erreur', 'Erreur lors de la validation', 'error');
+    }
+}
+
+async function deployZone(zoneId) {
+    try {
+        const response = await fetch(`/api/zone/${zoneId}/deploy`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showNotification('Déploiement réussi', data.message, 'success');
+            // Recharger la page pour mettre à jour le statut
+            setTimeout(() => location.reload(), 1500);
+        } else {
+            showNotification('Erreur de déploiement', data.error, 'error');
+        }
+    } catch (error) {
+        showNotification('Erreur', 'Erreur lors du déploiement', 'error');
+    }
+}
+</script>
+{% endblock %}
