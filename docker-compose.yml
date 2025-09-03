@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  dns-editor:
+    build: .
+    container_name: dns-zone-editor
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - FLASK_DEBUG=0
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-key}
+      - SSH_HOST=${SSH_HOST:-localhost}
+      - SSH_USER=${SSH_USER:-root}
+      - SSH_PORT=${SSH_PORT:-22}
+      - SSH_KEY_PATH=${SSH_KEY_PATH:-}
+      - SSH_PASSWORD=${SSH_PASSWORD:-}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ${SSH_KEY_PATH:-./ssh}:/app/ssh:ro
+    restart: unless-stopped
+    networks:
+      - dns-editor-network
+
+  # Service optionnel pour les tests avec un serveur DNS local
+  bind-dns:
+    image: ubuntu/bind9:latest
+    container_name: bind-dns-server
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    volumes:
+      - ./bind-config:/etc/bind
+      - ./bind-zones:/var/lib/bind
+    environment:
+      - BIND9_USER=bind
+    restart: unless-stopped
+    networks:
+      - dns-editor-network
+    profiles:
+      - test
+
+networks:
+  dns-editor-network:
+    driver: bridge
+
+volumes:
+  data:
+  logs:
+  bind-config:
+  bind-zones:
